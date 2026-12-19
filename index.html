@@ -2,7 +2,7 @@
 <html lang="ru" class="h-full">
 <head>
     <meta charset="UTF-8">
-    <meta name="application-version" content="park-work-20261219-v77">
+    <meta name="application-version" content="park-work-20261219-v77.1">
     <meta name="theme-color" content="#0b0f19">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' data: https://cdnjs.cloudflare.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
@@ -2160,7 +2160,14 @@ body { width:100%; max-width:none !important; border:0 !important; }
 #action-confirmation button:focus-visible{outline:2px solid var(--brand-lit,#5eead4);outline-offset:2px}
 </style>
 <style id="discipline-styles">
-#app-main #discipline-launch{width:100%;padding:14px 18px;min-height:74px;border-radius:14px}
+#park-body #discipline-launch{grid-column:1/-1;display:flex;align-items:center;gap:14px;width:100%;padding:14px 18px;min-height:74px;border-radius:14px}
+#park-body #discipline-launch small{font-weight:400}
+#discipline-start{display:none}
+html[data-discipline-start] #view-auth{display:none!important}
+html[data-discipline-start] #discipline-start{display:grid;place-items:center;gap:16px;margin:auto;padding:24px;text-align:center;color:var(--text,#f1f5f9);font-weight:650}
+#discipline-start::before{content:'';width:34px;height:34px;border:3px solid var(--line,#263447);border-top-color:var(--brand,#10b981);border-radius:50%;animation:dc-start 1s linear infinite}
+@keyframes dc-start{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#discipline-start::before{animation:none}}
 #discipline-alert{width:100%;margin:0 0 1rem;padding:1rem;text-align:left;background:#401724;color:#ffe4e6;border:1px solid #ae425d;border-radius:14px;font-weight:700;white-space:pre-line}
 #discipline-alert[hidden],#discipline [hidden]{display:none!important}
 #discipline,#discipline-zoom{padding:0;margin:auto;background:var(--surface-1);color:var(--text);border:1px solid var(--line-strong);border-radius:22px;width:min(32rem,94vw);max-width:100%;max-height:94dvh;overflow:hidden;box-shadow:0 24px 96px #0008}
@@ -2275,6 +2282,19 @@ body { width:100%; max-width:none !important; border:0 !important; }
         </div>
     </aside>
 
+    <div id="discipline-start" role="status"></div>
+    <script>
+        // Decide before the browser can paint the password fields.
+        const disciplineStarts = new Map([
+            ['remark','Открываем замечание…'], ['fine','Открываем штраф…'],
+            ['view','Открываем карточку…'], ['list','Открываем замечания и штрафы…']
+        ]);
+        const startLabel = disciplineStarts.get(new URLSearchParams(location.search).get('discipline'));
+        if (startLabel) {
+            document.documentElement.dataset.disciplineStart = '';
+            document.getElementById('discipline-start').textContent = startLabel;
+        }
+    </script>
     <div id="view-auth" class="flex-grow flex flex-col px-6 py-8 overflow-y-auto ios-scroll">
         <div class="auth-brand text-center space-y-2">
             <div class="auth-logo w-14 h-14 rounded-2xl bg-gradient-to-tr from-park-accent to-emerald-400 flex items-center justify-center text-white text-2xl shadow-xl mx-auto shadow-emerald-950/30">
@@ -2569,11 +2589,6 @@ body { width:100%; max-width:none !important; border:0 !important; }
                 </button>
             </div></div>
     </div>
-    <button type="button" id="discipline-launch" class="journal-launch" onclick="disciplineOpen()">
-      <span class="shortcut-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 4a2.3 2.3 0 0 1 4 0l8 14a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3Z"/><path d="M12 9v5m0 2v2"/></svg></span>
-      <span class="shortcut-copy"><strong>Замечания и штрафы</strong><small id="discipline-caption">Мои уведомления</small></span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
-    </button>
     <details class="bot-guide" id="telegram-commands">
       <summary>Как начать и команды бота</summary>
       <div class="bot-command-layout">
@@ -4515,7 +4530,9 @@ const CLIENT_PERMISSIONS = {
             // A pre-launch profile would send the first Telegram form link to the schedule.
             // Load the current profile before routing when there are no edits to restore.
             const params=new URLSearchParams(location.search),formLink=params.get('park');
-            if ((params.has('discipline')||formLink && (!cached.profile.parkLive || formLink === 'staffshift')) &&
+            const mode=params.get('discipline');
+            const checkRole=mode==='fine'&&!dcManager(cached.profile.role)||mode==='remark'&&!dcWriter(cached.profile.role);
+            if ((checkRole||formLink && (!cached.profile.parkLive || formLink === 'staffshift')) &&
                 !hasUnsavedCloudChanges(cached.confirmed, cached.local)) return false;
             Object.assign(appState, cached.local);
             applyAuthProfile(cached.profile);
@@ -5923,8 +5940,12 @@ const CLIENT_PERMISSIONS = {
             if (!isPlainObject(appState.availability)) appState.availability = {};
             if (!isPlainObject(appState.duty)) appState.duty = {};
 
-            if (readLocalJson(AUTH_STORAGE_KEY, null) || authStorageReadFailed) void resumeStoredSession();
-            else { const notice = readLocalJson(ACCOUNT_NOTICE_KEY, null); if (notice && typeof notice.message === 'string') showAccountAccessNotice(notice); }
+            try {
+                if (readLocalJson(AUTH_STORAGE_KEY, null) || authStorageReadFailed) await resumeStoredSession();
+                else { const notice = readLocalJson(ACCOUNT_NOTICE_KEY, null); if (notice && typeof notice.message === 'string') showAccountAccessNotice(notice); }
+            } finally {
+                delete document.documentElement.dataset.disciplineStart;
+            }
         });
 
         function startCloudSaveWorker() {
@@ -6162,6 +6183,7 @@ const CLIENT_PERMISSIONS = {
                     else renderMyConductedStats(); // Games and elapsed time can change independently of availability.
                 }
                 if (usersChanged) {
+                    document.getElementById('dc-picker')?.dispatchEvent(new Event('rosterchange'));
                     if (previousState.role !== appState.role) {
                         enterDashboard();
                         showToast('Ваша роль изменена: ' + roleLabel(previousState.role) + ' → ' + roleLabel(appState.role) + '. Доступные действия обновлены.', false, {kind:'warning', title:'Ваши права изменены', persistent:true});
@@ -9335,8 +9357,8 @@ function dcBtn(parent,text,fn,cls='',icon){
 }
 function dcDate(value){return value.split('-').reverse().join('.');}
 function dcNo(item){return '№ '+item.id.slice(0,8).toUpperCase();}
-function dcManager(){return ['director','sysadmin'].includes(appState.role);}
-function dcWriter(){return dcManager()||['admin','manager'].includes(appState.role);}
+function dcManager(role=appState.role){return ['director','sysadmin'].includes(role);}
+function dcWriter(role=appState.role){return dcManager(role)||['admin','manager'].includes(role);}
 function disciplineReset(){
   disciplineZoom.close();disciplineZoom.replaceChildren();
   disciplineDialog.oncancel=e=>{e.preventDefault();dcClose();};
@@ -9366,7 +9388,6 @@ function dcPage(title,caption,kind='list'){
 }
 function disciplineBanner(){
   const alert=document.getElementById('discipline-alert');
-  document.getElementById('discipline-caption').textContent=dcManager()?'Создать запись или открыть историю':dcWriter()?'Выдать замечание или открыть историю':'Мои уведомления';
   const entries=(appState.notifications||[]).filter(n=>n.targetUser===appState.name&&/^discipline_[\w-]+_\d+$/.test(n.id));
   alert.hidden=!entries.length;
   if(!entries.length)return;
@@ -9385,7 +9406,7 @@ async function dcMarkRead(item){
 }
 function disciplineOpenLink(){
   const url=new URL(location.href),mode=url.searchParams.get('discipline'),id=url.searchParams.get('case');
-  if(!['remark','fine','view','list'].includes(mode))return;
+  if(!disciplineStarts.has(mode))return;
   url.searchParams.delete('discipline');url.searchParams.delete('case');
   try{history.replaceState(history.state,'',url);}catch(_){}
   disciplineOpen(mode,id);
@@ -9585,7 +9606,7 @@ async function dcCompress(file){
   finally{URL.revokeObjectURL(url);canvas.width=canvas.height=0;}
   throw Error('Не удалось уменьшить фото. Выберите другое изображение.');
 }
-function dcPick(people,selected,onDone){
+function dcPick(getPeople,selected,onDone){
   const dialog=disciplineDialog,previous=[...dialog.children],scroll=previous[1].scrollTop;
   const {kind,dirty}=dialog.dataset,choice=new Set(selected);
   const {body,foot}=dcPage('Сотрудники','Выбор получателей');
@@ -9599,26 +9620,38 @@ function dcPick(people,selected,onDone){
   search.type='search';search.placeholder='Имя, логин или должность';search.setAttribute('aria-label','Найти сотрудника');
   const list=dcEl(body,'dc-panel'),empty=dcEl(body,'','Сотрудников не найдено','small');
   dcBtn(foot,'Назад',back);
-  const done=dcBtn(foot,'',()=>{back();onDone(choice);},'dc-primary');
+  let people;
+  const done=dcBtn(foot,'',()=>{back();onDone(choice,people);},'dc-primary');
   function count(){done.textContent='Готово · '+choice.size;}
-  for(const person of people){
-    const row=dcPerson(list,person,true);
-    row.dataset.search=(person.name+' '+person.username+' '+roleLabel(employeeRole(person))).toLowerCase();
-    const box=dcEl(row,'',null,'input');box.type='checkbox';box.value=person.username;box.checked=choice.has(person.username);
-    box.onchange=()=>{box.checked?choice.add(person.username):choice.delete(person.username);count();};
-  }
   search.oninput=()=>{
     for(const row of list.children)row.hidden=!row.dataset.search.includes(search.value.toLowerCase().trim());
     list.hidden=![...list.children].some(row=>!row.hidden);empty.hidden=!list.hidden;
   };
-  search.oninput();count();
+  function render(){
+    const scrollTop=body.scrollTop;
+    people=getPeople();
+    const available=new Set(people.map(p=>p.username));
+    for(const id of choice)if(!available.has(id))choice.delete(id);
+    list.replaceChildren();
+    for(const person of people){
+      const row=dcPerson(list,person,true);
+      row.dataset.search=(person.name+' '+person.username+' '+roleLabel(employeeRole(person))).toLowerCase();
+      const box=dcEl(row,'',null,'input');box.type='checkbox';box.value=person.username;box.checked=choice.has(person.username);
+      box.onchange=()=>{box.checked?choice.add(person.username):choice.delete(person.username);count();};
+    }
+    search.oninput();count();body.scrollTop=scrollTop;
+  }
+  list.id='dc-picker';
+  list.addEventListener('rosterchange',render);
+  render();
 }
 function dcForm(kind,source){
   const fine=kind==='fine',today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'});
   if(!dcWriter()||fine&&!dcManager())return;
   const {body,foot}=dcPage(fine?'Назначить штраф':'Замечание',source?'По замечанию '+dcNo(source):fine?'Без замечания':'Новая запись',kind);
-  const people=appState.users.filter(u=>u.assignable!==false&&(!source||source.people.some(p=>p.username===u.username)&&!source.fined.some(f=>f.username===u.username)))
+  const getPeople=()=>appState.users.filter(u=>u.assignable!==false&&(!source||source.people.some(p=>p.username===u.username)&&!source.fined.some(f=>f.username===u.username)))
     .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  let people=getPeople();
   let selected=new Set(source?people.map(u=>u.username):[]),operationId=createOperationId();
   const prices=new Map(),photos=[];
   function changed(){disciplineDialog.dataset.dirty='1';operationId=createOperationId();error.textContent='';}
@@ -9630,7 +9663,9 @@ function dcForm(kind,source){
   }
   const group=dcEl(body,'dc-field'),heading=dcEl(group,'dc-row');
   const label=dcEl(heading,'dc-grow','Сотрудники','h3');
-  const pick=dcBtn(heading,'',()=>dcPick(people,selected,set=>{selected=set;changed();showPeople();}),'dc-link');
+  const pick=dcBtn(heading,'',()=>dcPick(getPeople,selected,(set,roster)=>{
+    people=roster;selected=set;changed();showPeople();
+  }),'dc-link');
   const recipients=dcEl(group);
   function showPeople(){
     label.textContent=(fine?'Сотрудники и суммы, ₽':'Сотрудники')+(selected.size?' · '+selected.size:'');
@@ -9691,6 +9726,9 @@ function dcForm(kind,source){
     if(submit.disabled)return;
     if(!selected.size)return report('Выберите хотя бы одного сотрудника.');
     const chosen=people.filter(p=>selected.has(p.username)),targets=[],lines=[];
+    const current=new Map(getPeople().map(p=>[p.username,p.name]));
+    if(chosen.length!==selected.size||chosen.some(p=>current.get(p.username)!==p.name))
+      return report('Список сотрудников изменился. Нажмите «Изменить» и проверьте получателей.');
     const day=source?source.date:date.value;
     if(!day||day>today)return report('Укажите дату нарушения, не позднее сегодняшней.');
     if(!reason.value.trim()){reason.focus();return report(fine?'Укажите основание штрафа.':'Опишите нарушение.');}
@@ -10130,6 +10168,16 @@ function parkOpen(cmd,fromStaff=false) {
         parkMenuIcon(button,'shift');
       }
     }
+    const launch=parkButton(s,'',()=>disciplineOpen());
+    launch.id='discipline-launch';launch.className='journal-launch';
+    launch.setAttribute('aria-label','Замечания и штрафы');
+    dcEl(launch,'shortcut-symbol',null,'span').append(dcIcon('remark'));
+    const copy=dcEl(launch,'shortcut-copy',null,'span');
+    dcEl(copy,'','Замечания и штрафы','strong');
+    dcEl(copy,'',dcManager()?'Создать запись или открыть историю':dcWriter()?'Выдать замечание или открыть историю':'Мои уведомления','small');
+    launch.append(dcIcon('next'));
+    const personal=s.querySelector('.park-personal');
+    if(personal)personal.after(launch);
     if(r.live&&isSysadminClient()){
       const status=parkEl('small','Рабочий учёт включён',s);status.className='park-live';status.setAttribute('role','status');
     }
