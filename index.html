@@ -2,7 +2,7 @@
 <html lang="ru" class="h-full">
 <head>
     <meta charset="UTF-8">
-    <meta name="application-version" content="park-work-20261219-v77.1">
+    <meta name="application-version" content="park-work-20261219-v78">
     <meta name="theme-color" content="#0b0f19">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' data: https://cdnjs.cloudflare.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
@@ -3043,7 +3043,7 @@ html[data-discipline-start] #discipline-start{display:grid;place-items:center;ga
     <div id="modal-create-account" role="dialog" aria-modal="true" aria-labelledby="create-account-title" class="hidden admin-tool-modal fixed inset-0 flex items-center justify-center"><form class="admin-tool-panel" onsubmit="event.preventDefault(); submitCreateAccount()"><header class="admin-tool-header"><span class="admin-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M19 8v6M16 11h6"/><circle cx="9" cy="7" r="4"/></svg></span><div class="admin-tool-heading"><h3 id="create-account-title">Новый аккаунт</h3></div><button type="button" class="admin-tool-close" onclick="closeCreateAccount()" aria-label="Закрыть окно">×</button></header><div class="admin-tool-body"><div class="admin-tool-field"><label for="create-account-name">ФИО сотрудника</label><input id="create-account-name" required minlength="2" maxlength="80" autocomplete="off" placeholder="Например, Анна Иванова" class="admin-tool-input"></div>
 <div class="admin-tool-grid"><div class="admin-tool-field"><label for="create-account-login">Логин</label><input id="create-account-login" required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" placeholder="anna.ivanova" class="admin-tool-input"></div>
 <div class="admin-tool-field"><label for="create-account-password">Пароль · от 8 символов</label><input id="create-account-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" class="admin-tool-input"></div></div>
-<div class="admin-tool-field"><label for="create-account-role">Роль в приложении</label><select id="create-account-role" class="admin-tool-input"></select><small id="create-level-hint">Стажёр выходит на игры вместе с наставником.</small></div>
+<div class="admin-tool-field"><label for="create-account-role">Роль в приложении</label><select id="create-account-role" class="admin-tool-input"></select><small id="create-level-hint">Стажёр может вести игру один. Если сотрудников несколько, нужен хотя бы один инструктор.</small></div>
 <label class="admin-tool-check"><input id="create-account-activation" type="checkbox"><span><strong>Обязательная привязка Telegram</strong><small>Сотрудник подключит бота перед началом работы.</small></span></label>
 <p class="admin-tool-note">Передайте логин и пароль сотруднику лично.</p><p id="create-account-status" role="status" aria-live="polite" class="admin-tool-status"></p></div>
 <footer class="admin-tool-footer"><button  type="button" onclick="closeCreateAccount()" class="admin-tool-button ">Отмена</button><button id="btn-create-account-submit" type="submit"  class="admin-tool-button primary">Создать аккаунт</button></footer></form></div>
@@ -3129,7 +3129,7 @@ html[data-discipline-start] #discipline-start{display:grid;place-items:center;ga
     <script>
         // ======================================================================================
         // ВАЖНО: ВСТАВЬ СЮДА ССЫЛКУ ОТ ГУГЛ СКРИПТА ОДИН РАЗ, И ОНА БУДЕТ РАБОТАТЬ ДЛЯ ВСЕХ
-        const BACKEND_URL = "https://script.google.com/macros/s/AKfycbxMdLaHjGVZdJnUV6H3gZBtVBBYA4GDLG7wNeJVXcqx96niniMWSut0cFDRrM7TmYXX/exec";
+        const BACKEND_URL = "https://script.google.com/macros/s/AKfycbxH_FWZOUYEG0jLiWK2E_fPz4sxDhTqNqvn-XUO0-XCHEdy8qy_eh1DgnBeoCGZYZs/exec";
         // ======================================================================================
 
         function createOperationId() {
@@ -6009,7 +6009,7 @@ const CLIENT_PERMISSIONS = {
         function showAssignmentRejection(error){
             if(error?.code!=='trainee_lead')return false;
             setSyncStatus('error','Исправьте назначение');
-            showToast('Сначала назначьте инструктора. Стажёра можно добавить вторым.',true);
+            showToast(error.message || 'Проверьте состав игры и повторите сохранение.',true);
             return true;
         }
 
@@ -6020,7 +6020,7 @@ const CLIENT_PERMISSIONS = {
             if(cloudSaveBlocked&&lastCloudSaveError?.code==='trainee_lead'&&lastConfirmedCloudState){
                 const rejected=lastCloudSaveError.conflict;
                 const shift=appState.shifts.find(s=>s.id===rejected?.key);
-                if(shift&&shift.date===rejected.date&&shift.instructors[0]===rejected.lead){
+                if(shift&&shift.date===rejected.date&&shift.instructors.length>1&&shift.instructors[0]===rejected.lead){
                     showAssignmentRejection(lastCloudSaveError);return Promise.resolve(false);
                 }
                 cloudBaseline=lastConfirmedCloudState;lastCloudSaveError=null;setCloudSaveBlocked(false);
@@ -7547,14 +7547,14 @@ const CLIENT_PERMISSIONS = {
                 parkClientTrainee(publicProfileByName(name),date);
             const lead=selected[0];
             const mentor=selected.find(name=>!trainee(name));
-            const original=previous&&previous.date===date&&previous.instructors?.[0]===lead&&rejection?.lead!==lead;
+            const original=previous?.instructors?.length>1&&previous.date===date&&previous.instructors[0]===lead&&rejection?.lead!==lead;
             let note=picker.querySelector('.assignment-note');
-            if(lead&&trainee(lead)&&(mentor||!original)){
+            if(selected.length>1&&trainee(lead)&&(mentor||!original)){
                 if(mentor)selected=[mentor,...selected.filter(name=>name!==mentor)];
                 else{
                     if(changed?.type==='checkbox')changed.checked=!changed.checked;
                     if(!note){note=document.createElement('p');note.className='assignment-note';note.setAttribute('role','alert');picker.querySelector('summary').after(note);}
-                    note.textContent='Сначала выберите инструктора для этой игры. Затем можно добавить стажёра.';
+                    note.textContent='Можно назначить одного стажёра. Для группы нужен хотя бы один инструктор.';
                     picker.open=true;return false;
                 }
             }
@@ -7606,7 +7606,7 @@ const CLIENT_PERMISSIONS = {
                 if(!validateInstructorPicker(picker,date))return;
                 const selectedInstructors = picker.assignmentOrder;
                 if (selectedInstructors.length === 0) {
-                    return showToast('В каждой игре должен быть выбран хотя бы один инструктор. Ничего не сохранено.', true);
+                    return showToast('Выберите хотя бы одного сотрудника для каждой игры. Ничего не сохранено.', true);
                 }
                 const gName = row.querySelector('.row-game').value;
                 const gStart = row.querySelector('.row-start').value;
