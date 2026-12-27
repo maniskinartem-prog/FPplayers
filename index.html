@@ -2192,6 +2192,7 @@ body { width:100%; max-width:none !important; border:0 !important; }
 #discipline .fp-numbers{grid-template-columns:repeat(3,minmax(0,1fr))}
 #discipline .fp-numbers>div{padding:10px 6px;text-align:center}
 #discipline .fp-files button{padding:12px;min-height:84px;gap:4px}
+#discipline .fp-files>.dc-field:last-child:nth-child(odd){grid-column:1/-1}
 #discipline .fp-files .dc-entry svg{width:15px}
 #discipline .fp-files .dc-entry strong{font-size:14px}
 #discipline select{width:100%;min-width:0;border:1px solid var(--line);border-radius:11px;padding:10px 8px;min-height:46px;color:var(--text);background:var(--surface-input);font-size:15px}
@@ -2242,7 +2243,10 @@ body { width:100%; max-width:none !important; border:0 !important; }
   #discipline .fp-news-filter{display:flex;flex-wrap:wrap;gap:8px}
   #discipline .fp-news-filter button{flex:1;white-space:nowrap;font-size:13px}
   #discipline .fp-news-filter button[aria-pressed=true]{background:var(--brand-tint);color:var(--brand-lit);border-color:var(--brand-line)}
-  #discipline .fp-receipts progress{display:block;width:100%;height:8px;margin:.65rem 0;accent-color:var(--brand)}
+  #discipline .fp-receipts progress{display:block;width:100%;height:7px;margin:.65rem 0;appearance:none;border:0;border-radius:8px;overflow:hidden;background:var(--surface-3)}
+  #discipline .fp-receipts progress::-webkit-progress-bar{background:var(--surface-3)}
+  #discipline .fp-receipts progress::-webkit-progress-value{background:var(--brand);border-radius:8px}
+  #discipline .fp-receipts progress::-moz-progress-bar{background:var(--brand);border-radius:8px}
   #discipline .fp-receipts strong{font-size:22px}
   #discipline .fp-news-audience:empty{display:none}
   #discipline .fp-news-audience .dc-person{flex-wrap:wrap;justify-content:space-between}
@@ -3244,7 +3248,7 @@ html[data-discipline-start] #discipline-start{display:grid;place-items:center;ga
     <script>
         // ======================================================================================
         // ВАЖНО: ВСТАВЬ СЮДА ССЫЛКУ ОТ ГУГЛ СКРИПТА ОДИН РАЗ, И ОНА БУДЕТ РАБОТАТЬ ДЛЯ ВСЕХ
-        const BACKEND_URL = "https://script.google.com/macros/s/AKfycbwq47BGAE3oY3gACKv5ZgB4I_vtXgAitkeucKwMtNvqY4B7ftoBjLBP-aZWdHlsEO2u/exec";
+        const BACKEND_URL = "https://script.google.com/macros/s/AKfycbw-gXGXjyDUsqWkURGs29W2ZaxEckqBz5TLi4WV8G1oXG7V_xstzQ5QGgyPLkHHt9dc/exec";
         // ======================================================================================
 
         function createOperationId() {
@@ -4328,7 +4332,7 @@ const CLIENT_PERMISSIONS = {
             const caption=[item.priority?'Важно':'Объявление',item.pinned?'Закреплено':'',item.current?'':'Архив'].filter(Boolean).join(' · ');
             const {body,foot}=dcPage(item.title,caption,'news');
             dcEl(body,'',item.actor.name+' · '+fpTime(item.at)+' мск','small');
-            dcEl(body,'dc-panel dc-story',item.reason);
+            if(item.reason.trim()!==item.title.trim())dcEl(body,'dc-panel dc-story',item.reason);
             if(item.album?.length)dcGallery(body,item.album);
             if(item.due)dcEl(body,'','Срок · '+fpTime(item.due)+' мск','small');
             if(!item.current)dcEl(body,'dc-tip','Это предыдущая редакция. Откройте список, чтобы проверить новые объявления.');
@@ -4340,13 +4344,13 @@ const CLIENT_PERMISSIONS = {
                 if(busy||!body.isConnected)return;
                 busy=true;
                 try{
-                    if(op==='remind'&&!await confirmAction('Отправить напоминание?','Получат только те, кто ещё не подтвердил ознакомление.','Напомнить'))return;
+                    if(op==='remind'&&!await confirmAction('Отправить напоминание?','Сейчас получателей · '+item.reminder.count+'\nТолько те, кто ещё не подтвердил. Следующее напоминание им будет доступно через сутки.','Напомнить'))return;
                     if(!body.isConnected)return;
                     disciplineDialog.inert=true;error.textContent='';
                     const result=await fpApi(op,op==='ack'?{id:item.id}:{id:item.id,operationId:reminderId});
                     if(!body.isConnected)return;
                     fpNewsCard(result.item);
-                    if(op==='remind')dcEl(disciplineDialog.querySelector('.dc-body'),'dc-return','Напоминания поставлены в очередь.');
+                    if(op==='remind')dcEl(disciplineDialog.querySelector('.dc-body'),'dc-return','Напоминание принято. Получателей · '+result.reminderCount);
                 }catch(e){
                     if(body.isConnected){error.textContent=e.message;error.scrollIntoView({block:'nearest'});}
                 }finally{busy=false;if(body.isConnected||disciplineDialog.dataset.kind==='news')disciplineDialog.inert=false;}
@@ -4379,7 +4383,14 @@ const CLIENT_PERMISSIONS = {
                 }
                 for(const [mode,label] of choices)dcBtn(tabs,label,()=>render(mode)).dataset.mode=mode;
                 render('all');
-                if(item.current&&item.required&&item.confirmed<item.total)dcBtn(body,'Напомнить ожидающим · '+(item.total-item.confirmed),()=>act('remind'));
+                if(item.current&&item.required&&item.confirmed<item.total&&item.reminder){
+                    const {count,next,pending}=item.reminder;
+                    if(count)dcBtn(body,'Напомнить ожидающим · '+count,()=>act('remind'));
+                    if(next)dcEl(body,'dc-tip',(count?'Остальным можно напомнить с ':'Напомнить можно с ')+fpTime(next)+' мск. Только вручную.');
+                    if(pending)dcEl(body,'','Доставка в очереди · '+pending+'. Напомнить можно через 30 минут после доставки.','small');
+                    if(!count&&!next&&!pending)dcEl(body,'','Нет доступных получателей для напоминания.','small');
+                    if(item.recipient&&!item.ack)dcBtn(body,'Обновить',()=>fpReadNews(item.id));
+                }
                 if(item.current&&dcWriter())dcBtn(body,'Новая редакция',()=>fpPublish(item));
             }
             dcBtn(foot,'К списку',fpNews,'dc-grow');
@@ -9844,7 +9855,7 @@ function fpPhotos(parent,photos,changed){
   draw();return btn;
 }
 async function fpBriefs(catalog,message){
-  const {body,foot}=dcPage('Инструктажи','FamilyPark · DOCX','brief');
+  const {body,foot}=dcPage('Инструктажи','FamilyPark','brief');
   if(message)dcEl(body,'dc-return',message);
   const title=dcEl(body,'dc-row');dcEl(title,'dc-grow','Выберите игру','h3');
   const status=dcEl(body,'','Загружаем список…','small');
@@ -9855,12 +9866,13 @@ async function fpBriefs(catalog,message){
     status.remove();
     if(isSysadminClient()){
       const add=dcBtn(title,'',()=>fpUpload(catalog),'fp-add','add');
-      add.setAttribute('aria-label','Загрузить инструктаж');add.title='Добавить или заменить DOCX';
+      add.setAttribute('aria-label','Загрузить инструктаж');add.title='Добавить или заменить PDF или DOCX';
     }
     const grid=dcEl(body,'fp-files');
     for(const f of catalog){
       const card=dcEl(grid,'dc-field');
-      const btn=fpEntry(card,f.title,Math.ceil(f.size/1024)+' КБ · DOCX',async()=>{
+      const format=f.name.split('.').pop().toUpperCase();
+      const btn=fpEntry(card,f.title,format+' · '+Math.ceil(f.size/1024)+' КБ',async()=>{
         card.querySelector('.dc-error')?.remove();btn.disabled=true;
         try{
           const data=await apiPost({action:'briefings',key:f.key},90000);
@@ -9879,10 +9891,10 @@ async function fpBriefs(catalog,message){
 }
 function fpUpload(catalog){
   if(!isSysadminClient())return;
-  const {body,foot}=dcPage('Загрузка DOCX','Инструктажи · Сисадмин','brief');
+  const {body,foot}=dcPage('Загрузка инструктажа','Инструктажи · Сисадмин','brief');
   const mode=fpSelect(body,'Действие',[['','Добавить инструктаж'],...catalog.map(f=>[f.key,'Заменить · '+f.title])]);
-  const name=fpInput(body,'Название кнопки'),file=fpInput(body,'Документ до 1,5 МБ','file');
-  name.maxLength=38;file.accept='.docx';
+  const name=fpInput(body,'Название кнопки'),file=fpInput(body,'PDF или DOCX до 1,5 МБ','file');
+  name.maxLength=38;file.accept='.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   dcEl(body,'dc-return','После замены старые кнопки откроют новую редакцию. Сотрудники не получат рассылку.');
   let operationId=createOperationId();
   mode.onchange=()=>{name.value=catalog.find(f=>f.key===mode.value)?.title||'';};
@@ -9891,7 +9903,7 @@ function fpUpload(catalog){
   dcBtn(foot,'Назад',()=>fpBriefs(catalog));
   const save=dcBtn(foot,'Загрузить',async()=>{
     const doc=file.files[0],original=catalog.find(f=>f.key===mode.value);
-    if(!name.value.trim()||!doc||!doc.name.toLowerCase().endsWith('.docx')||doc.size>1572864){err.textContent='Укажите название и выберите DOCX до 1,5 МБ.';return;}
+    if(!name.value.trim()||!doc?.size||!/\.(pdf|docx)$/i.test(doc.name)||doc.size>1572864){err.textContent='Укажите название и выберите PDF или DOCX до 1,5 МБ.';return;}
     if(!await confirmAction(original?'Заменить инструктаж?':'Добавить инструктаж?',(original?original.title+' → ':'')+name.value+'\n'+doc.name,'Загрузить')||!body.isConnected)return;
     save.disabled=true;disciplineDialog.inert=true;
     try{
@@ -9899,7 +9911,7 @@ function fpUpload(catalog){
         const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл.'));reader.readAsDataURL(doc);
       });
       if(!body.isConnected)return;
-      const result=await apiPost({action:'briefings',op:'upload',operationId,title:name.value.trim(),key:mode.value,version:original?.version,data},90000);
+      const result=await apiPost({action:'briefings',op:'upload',operationId,title:name.value.trim(),key:mode.value,version:original?.version,format:doc.name.split('.').pop().toLowerCase(),data},90000);
       if(body.isConnected)fpBriefs(result.catalog,'✓ Сохранено · '+name.value.trim());
     }catch(e){err.textContent=e.message;}
     finally{save.disabled=false;disciplineDialog.inert=false;}
@@ -11016,7 +11028,7 @@ function parkOpen(cmd,fromStaff=false) {
       if(active.length)news.querySelector('small').textContent=(waiting?'Ждут подтверждения · '+waiting+' — ':'')+active[0].title;
       news.classList.toggle('is-waiting',waiting>0);
     }).catch(()=>{if(news.isConnected)news.querySelector('small').textContent='Откройте для обновления';});
-    row(s,'guides','Инструктажи','Правила игр и файлы DOCX',()=>fpBriefs(),true).classList.add('park-guides');
+    row(s,'guides','Инструктажи','Скачать инструктаж по игре',()=>fpBriefs(),true).classList.add('park-guides');
 
     const staffing=entries.has('queue')||entries.has('profile');
     const onBehalf=list=>row(list,'shift','Оформить смену за сотрудника','Заполнить бланк от его имени',()=>parkAction('shift',null,null,true));
